@@ -1,0 +1,184 @@
+import { useState, useEffect } from "react";
+import { MapPin, Navigation, User, Globe, WifiOff } from "lucide-react";
+
+// NOTE: This is a functional prototype structure.
+// Mapbox (free tier) + browser GPS + offline-ready architecture
+
+export default function JourineyApp() {
+  const [user, setUser] = useState(null);
+  const [language, setLanguage] = useState("en");
+  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [location, setLocation] = useState(null);
+  const [selectedPlaces, setSelectedPlaces] = useState([]);
+
+  const places = [
+    { id: 1, name: "Tourist Spot", type: "tourist" },
+    { id: 2, name: "Food Place", type: "food" },
+    { id: 3, name: "Hotel", type: "hotel" },
+    { id: 4, name: "Petrol Bunk", type: "fuel" },
+  ];
+
+  // GPS Location
+  useEffect(() => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => setLocation(pos.coords),
+      () => console.log("GPS permission denied")
+    );
+  }, []);
+
+  // Offline detection
+  useEffect(() => {
+    const goOffline = () => setIsOffline(true);
+    const goOnline = () => setIsOffline(false);
+    window.addEventListener("offline", goOffline);
+    window.addEventListener("online", goOnline);
+    return () => {
+      window.removeEventListener("offline", goOffline);
+      window.removeEventListener("online", goOnline);
+    };
+  }, []);
+
+  const togglePlace = (place) => {
+    setSelectedPlaces((prev) =>
+      prev.find((p) => p.id === place.id)
+        ? prev.filter((p) => p.id !== place.id)
+        : [...prev, place]
+    );
+  };
+
+  // Mock login
+  if (!user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-100">
+        <div className="bg-white p-6 rounded-2xl shadow w-80 text-center">
+          <User className="mx-auto mb-3" />
+          <h2 className="text-xl font-bold mb-3">Jouriney Login</h2>
+          <button
+            onClick={() => setUser({ name: "Guest User" })}
+            className="w-full bg-blue-600 text-white py-2 rounded-xl"
+          >
+            Login as Guest
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-100 p-4">
+      <header className="flex justify-between items-center mb-4">
+        <h1 className="text-2xl font-bold">Jouriney</h1>
+        <div className="flex gap-3 items-center">
+          {isOffline && <WifiOff className="text-red-500" />}
+          <select
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            className="border rounded px-2 py-1"
+          >
+            <option value="en">English</option>
+            <option value="ta">தமிழ்</option>
+            <option value="hi">हिंदी</option>
+          </select>
+        </div>
+      </header>
+
+      <div className="grid md:grid-cols-2 gap-4">
+        <div className="bg-white rounded-2xl shadow p-4">
+          <h2 className="font-semibold mb-2">Nearby Places</h2>
+          <p className="text-sm text-gray-500 mb-2">
+            GPS: {location ? "Location detected" : "Detecting location..."}
+          </p>
+          {places.map((place) => (
+            <div key={place.id} className="flex justify-between mb-2">
+              <span>{place.name}</span>
+              <button
+                onClick={() => togglePlace(place)}
+                className="bg-green-600 text-white px-3 py-1 rounded-xl"
+              >
+                {selectedPlaces.find((p) => p.id === place.id) ? "Remove" : "Add"}
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="bg-white rounded-2xl shadow p-4 flex flex-col items-center justify-center">
+          <MapPin className="w-12 h-12 mb-2" />
+          <p className="text-center text-gray-600">
+            Mapbox Map & Multi-stop Navigation
+            <br />
+            Start → All Places → End
+          </p>
+          <button className="mt-4 flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl">
+            <Navigation /> Start Trip
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-4 bg-white rounded-2xl shadow p-4">
+        <h2 className="font-semibold mb-2">Trip Loop</h2>
+        {selectedPlaces.length === 0 ? (
+          <p className="text-gray-500">No places selected</p>
+        ) : (
+          <ol className="list-decimal ml-5">
+            <li>Start Point</li>
+            {selectedPlaces.map((p) => (
+              <li key={p.id}>{p.name}</li>
+            ))}
+            <li>End Point (Same as Start)</li>
+          </ol>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ===================== PWA SUPPORT =====================
+Add the following files to convert Jouriney into an installable PWA
+
+1️⃣ public/manifest.json
+{
+  "name": "Jouriney Tourist App",
+  "short_name": "Jouriney",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
+
+2️⃣ public/service-worker.js
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open("jouriney-v1").then((cache) =>
+      cache.addAll(["/", "/index.html"])
+    )
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  event.respondWith(
+    caches.match(event.request).then((response) =>
+      response || fetch(event.request)
+    )
+  );
+});
+
+3️⃣ Register Service Worker (add to main.jsx or index.js)
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/service-worker.js");
+  });
+}
+
+4️⃣ Add to index.html <head>
+<link rel="manifest" href="/manifest.json" />
+<meta name="theme-color" content="#2563eb" />
+
+RESULT:
+✔ Installable on Android, iOS, Desktop
+✔ Offline support
+✔ App-like fullscreen experience
+======================================================== */
